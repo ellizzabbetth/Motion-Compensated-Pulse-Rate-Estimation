@@ -1,3 +1,19 @@
+
+"""Motion-compensated pulse rate estimation from wrist PPG and accelerometer data.
+
+For each <8>-second window (<2>-second step) of the Troika recordings, the
+algorithm bandpass filters the PPG channels and accelerometer axes, finds the
+strongest spectral peaks of the PPG, and discards peaks that coincide with
+accelerometer peaks (motion artifacts). It picks the remaining peak closest to
+the previous estimate to keep the track continuous.
+
+Confidence is the fraction of spectral energy within <±N> BPM of the chosen
+peak (verify: replace with your actual definition). Higher values mean the
+estimate is dominated by a single clean frequency.
+
+Run `Evaluate()` to score the algorithm on the training data. See README.md
+for data setup.
+"""
 import glob
 
 import numpy as np
