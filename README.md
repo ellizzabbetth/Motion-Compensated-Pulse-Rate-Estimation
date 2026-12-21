@@ -82,3 +82,62 @@ This algorithm may not perform as well at availability above 90%. Confidence is 
 **Evidence**
 
 PNG files in `evidence/`: 01 ablation, 02 per-recording error, 03 prediction vs reference, 04 time series, 05 spectrum with motion suppression, 06 error vs availability, 07 confidence vs error, 08 hyperparameter sensitivity (generated before the cold-start rule was added).
+
+# Part 1: Activity-Aware Pulse Rate Algorithm
+
+All results come from `Evaluate()` in `unit_test.ipynb`.
+<If pulse_rate.py is identical in logic, say so.>
+
+## Run guide
+1. Install Python 3 with numpy and scipy.
+2. Put the TROIKA `DATA_*.mat` and `REF_*.mat` files in
+   `datasets/troika/training_data/` (relative to the repo root), and open
+   Jupyter from the repo root.
+3. Run the code cell that defines the functions, then run `print(Evaluate())`.
+4. It worked if a single number prints, the MAE in BPM at 90% availability
+   on the training set: <your value, e.g. X.XX BPM>.
+
+## Dataset (TROIKA)
+<Fill in from Readme.pdf and your file counts: participants and activity,
+sensors and sampling rate, number of files, number of distinct participants,
+and one limitation. Use ls DATA_*.mat | wc -l for the file count.>
+Each file holds one PPG channel (the second PPG channel; the ECG and the
+first PPG row are dropped by `data[2:]`) and three accelerometer axes at 125 Hz.
+The reference is `BPM0` from the matching REF file, one value every 2 s.
+
+## Method
+**Physiology.** Each heartbeat briefly increases blood volume in the wrist.
+Blood absorbs the green light from the sensor, so less light returns at each
+pulse, and the PPG signal rises and falls at the pulse rate.
+
+**Estimating pulse rate.** Each signal is bandpass filtered (3rd-order
+Butterworth, 40–240 BPM, zero-phase). The three accelerometer axes are
+combined into one magnitude. Using 8-second windows that shift by 2 seconds,
+I take the FFT of the PPG and the accelerometer and zero out frequencies
+outside 40–240 BPM. I take the strongest PPG peak. If it falls on exactly the same frequency as the strongest
+accelerometer peak, it is probably arm motion, so I also look at the PPG's
+next-strongest peak and keep whichever has the higher confidence. The chosen
+frequency f in Hz becomes 60 × f BPM.
+Frequency resolution is 1/8 Hz = 7.5 BPM, set by the window length.
+
+**Confidence.** Confidence is the share of PPG spectral magnitude within
+±1 Hz (±60 BPM) of the chosen frequency. One dominant peak gives a value near
+1. Two strong peaks more than 1 Hz apart split the magnitude, so the
+confidence is lower. Peaks closer than 1 Hz both fall inside the window and are
+not penalized.
+
+**When it fails.** When arm swing rate is close to the pulse rate, the motion
+peak and the pulse peak overlap or sit on adjacent bins. The motion check only
+triggers on an exact frequency match, and the "second" peak is the next-largest
+bin, which can be a neighbor of the same peak. The method can then pick a
+motion peak and report high confidence.
+
+## Results
+MAE at 90% availability, `Evaluate()` in `unit_test.ipynb`, TROIKA training
+set: <X.XX> BPM.
+- Window k covers seconds 2k to 2k+8 and is compared with `BPM0[k]`.
+- Error = |estimate − BPM0[k]|, in BPM.
+- Errors and confidences from all files are pooled.
+- The cutoff is the 10th percentile of confidence. Pairs with confidence >=
+  cutoff are kept (a pair exactly at the cutoff is kept).
+- MAE is the mean of the kept errors.
